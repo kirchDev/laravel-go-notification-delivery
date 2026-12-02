@@ -1,126 +1,348 @@
 <div align="center">
 
-# 🏗️ scaffold
+# 🔔 laravel-go-notification-delivery
 
-**The kirchDev baseline — everything a new repo should ship with on day one, nothing more**
+**The layer [Laravel for Go](https://laravel.com/go/docs)'s notifications leave out — stored notifications with read state, per-recipient channel preferences, and a gate chain that decides delivery before anything is sent, on the same schema as [laravel-notification-delivery](https://github.com/kirchDev/laravel-notification-delivery).**
+
+[![Go Reference](https://pkg.go.dev/badge/github.com/kirchDev/laravel-go-notification-delivery.svg)](https://pkg.go.dev/github.com/kirchDev/laravel-go-notification-delivery)
+[![Release](https://img.shields.io/github/v/release/kirchDev/laravel-go-notification-delivery?style=flat-square&color=4f46e5)](https://github.com/kirchDev/laravel-go-notification-delivery/releases)
+[![Tests](https://img.shields.io/github/actions/workflow/status/kirchDev/laravel-go-notification-delivery/ci.yml?branch=main&style=flat-square&label=tests)](https://github.com/kirchDev/laravel-go-notification-delivery/actions/workflows/ci.yml)
+[![Go](https://img.shields.io/github/go-mod/go-version/kirchDev/laravel-go-notification-delivery?style=flat-square&color=00add8)](go.mod)
+[![License: MIT](https://img.shields.io/github/license/kirchDev/laravel-go-notification-delivery?style=flat-square&color=10b981)](LICENSE)
 
 </div>
 
 ---
 
-```bash
-gh repo create my-new-repo --template TitusKirch/scaffold
+```go
+delivery.Send(ctx, notifications.MemberInvited{Organisation: org}, user)
+
+delivery.CountUnread(ctx, user) // 1 — from a store the notification package never kept
 ```
 
-That's it. Click **Use this template** (or use `gh`), edit a handful of placeholders, and the meta layer — lint, format, commit hooks, CI, CodeQL, Dependabot, release-please — is already wired up.
+That's it. The notification is stored, the bell updates, the toast fires if the recipient wants it, and the mail goes out unless they said otherwise — all decided before a single message leaves.
 
-## 🚀 Setup
+## 🤔 Why
 
-After clicking **Use this template**:
+Every application that needs a notification bell grows this layer itself, usually twice and never quite the same way.
 
-1. Clone your new repo.
-2. Replace the placeholders listed in [Customising the template](#-customising-the-template).
-3. Reset release-please as described in [Resetting release-please](#-resetting-release-please).
-4. `pnpm install` — Husky activates the hooks via the `prepare` script.
-5. Add your project code and ship the first commit:
+This module is that layer and nothing else: every notification stays a `notification.Notification`, every channel stays a notification channel, and the messages are still built by your `Messages` method. Only the decision changes hands.
 
-   ```bash
-   git commit -m "chore: initial commit from scaffold"
-   ```
-
-## ✨ What's in the box
-
-- **🟢 Node + pnpm pinned** — `.nvmrc` (Node 24), `pnpm-workspace.yaml` (pnpm 12 with sane defaults), `package.json` with `packageManager`.
-- **🧹 Lint & format via oxc** — `.oxlintrc.json`, `.oxfmtrc.json`, single `pnpm check` gate.
-- **🔷 TypeScript, no build step** — meta scripts and tool configs are `.ts`, run straight off Node 24's native type stripping; `tsconfig.json` + `pnpm typecheck`.
-- **🪝 Commit hooks** — Husky + `lint-staged` + `commitlint` enforcing Conventional Commits.
-- **🤖 Dependency PRs** — Dependabot (npm weekly, actions monthly) + `taze.config.ts` for interactive upgrades.
-- **🔁 release-please** — full workflow + config + manifest so the new repo can publish from its first commit.
-- **🛡️ GitHub workflows as calls** — six stubs pointing at central bodies in [`kirchDev/workflows`](https://github.com/kirchDev/workflows): CI, CodeQL, release-please, the promotion PR and the two queue workflows. 164 lines of trigger instead of a copied pipeline, and a central fix arrives by Dependabot bump.
-- **📋 Issue / PR templates** — bug report and feature request (`.yml` forms), questions routed to Discord, plus a PR checklist.
-- **📄 Standard meta** — `LICENSE`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `SECURITY.md`.
-- **🤖 Agent-ready** — `AGENTS.md`, `.tituskirch-skills.json`, baseline `.claude/settings.json` permissions, `pnpm skills:update` wiring.
-
-The actual project code can be anything — PHP, Go, Rust, Vue, plain shell. `scaffold` only owns the meta layer that sits on top.
-
-## 🤖 AI & skills
-
-Every repo from this template is agent-ready on day one:
-
-- **`AGENTS.md`** — one set of guidance for Claude Code and vendor-neutral agent tools (Codex, OpenCode, Cursor, Copilot). Claude Code reads it only while no `CLAUDE.md` sits beside or above it.
-- **`.claude/settings.json`** — baseline permissions: read-only git, `git push` and the `pnpm` check scripts are allowed; destructive git (force-push, `reset --hard`, `clean -f`, …) is denied.
-- **`.tituskirch-skills.json`** — configures the [TitusKirch skills](https://github.com/TitusKirch/skills) (commit, PR, issue, release, docs) per repo.
-
-Install the skill bundle, then keep project-scoped skills fresh:
+## 📦 Installation
 
 ```bash
-pnpm dlx skills add TitusKirch/skills   # add the bundle — npx / yarn dlx / bunx work too
-pnpm skills:update                       # refresh project-scoped skills
+go get github.com/kirchDev/laravel-go-notification-delivery
 ```
 
-## 🧰 Customising the template
+List the package in `bootstrap/app.go`, with the types a settings page should offer. It brings its settings, the migrations, the `notification-delivery:prune` command, the deferred-delivery job and the `delivery.From(ctx)` service:
 
-Every file below references `TitusKirch/scaffold`, the maintainer's name, or the maintainer's email. Search-and-replace these to your repo's identity before the first push.
+```go
+import (
+	delivery "github.com/kirchDev/laravel-go-notification-delivery"
+	laravel "go.laravel.com"
+)
 
-| File                                  | Replace                                                                          |
-| :------------------------------------ | :------------------------------------------------------------------------------- |
-| `package.json`                        | `name`, `description`, `homepage`, `bugs.url`, `repository.url`, `author`        |
-| `README.md`                           | Project title, tagline, hook snippet, every `TitusKirch/scaffold` link           |
-| `LICENSE`                             | Copyright year + holder                                                          |
-| `CODE_OF_CONDUCT.md`                  | Enforcement contact email                                                        |
-| `CONTRIBUTING.md`                     | Every `TitusKirch/scaffold` link, the development setup section                  |
-| `SECURITY.md`                         | Advisory URL, contact email, scope wording                                       |
-| `.github/ISSUE_TEMPLATE/*.yml`        | Generic as shipped. `config.yml` links questions/ideas/possible-bugs to the Discord forum — private repos without a forum drop that block; optionally add stack-specific version fields to `bug_report.yml` |
-| `.github/pull_request_template.md`    | Example commit message in the title hint                                         |
-| `release-please-config.json`          | `packages["."]["package-name"]`                                                  |
-| `AGENTS.md`                           | **Rewrite** for the new repo — scaffold-specific. Keep the name: a `CLAUDE.md` beside it stops Claude Code from reading it |
-| `docs/`                               | Explains the template's own defaults — keep while they hold, replace as the repo's own docs grow |
+func Options() laravel.Options {
+	return laravel.Options{
+		Packages: []laravel.Package{
+			delivery.New(func(cfg *delivery.Config) {
+				cfg.Types = append(cfg.Types, notifications.MemberInvitedType, notifications.MemberRemovedType)
+			}),
+		},
+		Morphs: []any{models.User{}}, // every model that receives notifications
+		// ...
+	}
+}
+```
 
-> [!TIP]
-> A quick `grep -rn "TitusKirch/scaffold" .` catches every reference in one sweep.
+The migrations run with your own on the next `migrate`. A recipient is any model with a key — list it in `Morphs` so a deferred delivery can load it again — and receives mail through its `MailAddress` method, as with any notification.
 
 > [!IMPORTANT]
-> **Private repo?** Three defaults are public-only. Delete `.github/workflows/codeql.yml` (CodeQL needs GitHub Advanced Security — free only on public repos), swap the MIT `LICENSE` + README footer for a proprietary notice with `package.json` `"license": "UNLICENSED"`, and drop the Discord `contact_links` block from `.github/ISSUE_TEMPLATE/config.yml`. Note too that the workflow bodies live in a **public** repository — a private repo can still call them, but the reverse is not true.
-
-## 🔁 Resetting release-please
-
-`scaffold`'s manifest carries the template's own version, so a new repo resets it before its first release — release-please then proposes a first release PR after your first conventional commit on `main`:
+> Set table names, the morph key column and key types (`NOTIFICATION_DELIVERY_TABLE_*`, `NOTIFICATION_DELIVERY_NOTIFIABLE_MORPH_KEY`, `NOTIFICATION_DELIVERY_PRIMARY_KEY_TYPE`, `NOTIFICATION_DELIVERY_NOTIFIABLE_MORPH_KEY_TYPE`) **before** you migrate — the migrations bake them into the schema, and the notifiable key type must match the key type of the models you notify.
 
 <details>
-<summary>The six reset steps</summary>
+<summary>Declaring a type and a notification</summary>
 
-1. **Manifest** — set `.release-please-manifest.json` to `{ ".": "0.0.0" }` and `package.json` `version` to `0.0.0` (`release-type: node` bumps both).
-2. **Changelog** — delete the inherited `CHANGELOG.md`.
-3. **Config** — update `release-please-config.json` → `packages["."]["package-name"]` to your repo name.
-4. **Workflow permissions** — in **Settings → Actions → General → Workflow permissions**, enable **Read and write permissions** so release-please can open its PR.
-5. **Tags & releases (optional)** — if you copied the repo with history, drop old tags:
+A type is a value with a stable string key, never a Go type name: types move, and moved types leave historical rows pointing nowhere.
 
-   ```bash
-   git tag -l | xargs -r git tag -d
-   ```
+```go
+const Organisation delivery.Group = "organisation"
 
-   …and clear any stale entries on the GitHub **Releases** tab.
+var MemberInvitedType = delivery.Type{
+	Key:   "organisation.member.invited",
+	Group: Organisation,
+	Definition: delivery.Definition{
+		Default: []delivery.Channel{delivery.Live, delivery.Mail},
+		Locked:  []delivery.Channel{delivery.Inbox},
+	},
+}
+```
 
-6. **First commit** — push a Conventional Commit on `main` (`feat: …`, `fix: …`). release-please opens the initial release PR; merge it and your first tagged release ships.
+The notification is an ordinary notification plus `Type` and `Payload`:
+
+```go
+type MemberInvited struct{ Organisation *models.Organisation }
+
+func (MemberInvited) Type() delivery.Type { return MemberInvitedType }
+
+func (n MemberInvited) Payload(*models.User) delivery.Payload {
+	return delivery.Payload{
+		Name:    "notification.organisation.member.invited",
+		Payload: map[string]any{"organisation": n.Organisation.Name},
+		Actions: []delivery.Action{{Name: "open-organisation", Payload: map[string]any{"id": n.Organisation.ID}, Label: "action.open"}},
+	}
+}
+
+func (n MemberInvited) Messages(*models.User) (notification.Messages, error) {
+	return notification.Messages{
+		Mail: mail.Message{Subject: "You were invited to " + n.Organisation.Name, Text: "…"},
+	}, nil
+}
+```
+
+`Messages` builds a message for every channel the notification can go out on; the gate chain decides which of them leave.
 
 </details>
 
-## 💡 Why "scaffold" and not "template-\*"
+> [!WARNING]
+> **Send with `delivery.Send`, not `notification.Send`.** The notification package has no `via()` for the gate chain to answer, so the decision happens in `delivery.Send`, which then hands the surviving messages to `notification.Send`. A notification sent past it is neither stored nor gated.
 
-Single word, brandable, language-neutral. Future stack-specific templates can sit next to it as `scaffold-laravel`, `scaffold-nuxt`, etc.
+## ✨ Features
+
+- **📥 A real inbox** — stored notifications with read/unread state, so an offline recipient still finds it later. Keyed by a **stable type string**, not a type name.
+- **🎚️ Preferences that resolve three ways** — per type, per group, or the type's own default. Sparse storage means a new type ships with a sensible default and no backfill.
+- **🚪 A gate chain before anything is sent** — availability, locked channels, the recipient's choice, then your own suppression policy.
+- **🧩 Channels are values, not a closed list** — the package ships `inbox`, `live` and `mail`; `delivery.NewChannel` adds push, SMS or anything else.
+- **⏳ Deferred delivery** — a held-back channel leaves the send, and a job re-checks later, delivering only if the notification is still unread.
+- **📡 One broadcast, two jobs** — the same event carries the data sync **and** the interruption, so switching the toast off never leaves the bell stale.
+- **🧰 Configurable schema** — table names, morph key column and key types (`id` / `uuid` / `ulid`).
+- **🔁 Shared database with laravel-notification-delivery** — same tables, same migration names: a PHP and a Go application can share one inbox.
+
+## 📬 The three channels
+
+| Channel | Does                                                                     | Configurable      | Quietable |
+| :------ | :----------------------------------------------------------------------- | :---------------- | :-------- |
+| `inbox` | Writes the row **and** dispatches `NotificationBroadcasted`. The truth.  | never             | no        |
+| `live`  | The toast in an open tab — sets `Announce` on the payload.               | per type or group | no        |
+| `mail`  | The notification package's mail channel, for a recipient with an address. | per type or group | yes       |
+
+Quietable is gate 4's applicability test below. `live` is deliberately not — the tab being open is the whole point of it, so holding it back for somebody who is present is the opposite of what presence means. Push, its sibling that interrupts through the OS, is.
+
+## 🚦 The gate chain
+
+Per notification and channel, in order. Each gate can stop the chain.
+
+| #   | Gate                                                                    | Owner   |
+| :-- | :---------------------------------------------------------------------- | :------ |
+| 1   | Does the type know this channel, and can this recipient receive on it?  | package |
+| 2   | Is the channel locked? Then send, skipping gates 3 and 4.               | package |
+| 3   | Has the recipient switched it off? **No row means undecided, not off.** | package |
+| 4   | Does the `SuppressionPolicy` say this is a bad moment?                  | **you** |
+
+Gate 4 defaults to `NeverSuppress`, because deciding what "quiet" means would force the package to know about presence, working hours and time zones. `NOTIFICATION_DELIVERY_SUPPRESSION_POLICY=device_sessions` switches to a presence-aware policy that reads [laravel-go-device-sessions](https://github.com/kirchDev/laravel-go-device-sessions)' devices table; `cfg.Suppression.Policy` takes your own.
+
+`delivery.Decide(ctx, user, typ)` runs the chain without sending, for a test or a preview.
+
+> [!TIP]
+> **"Inbox always, live when online, otherwise mail" needs no escalation logic at all.** The inbox is locked and always runs, `live` sets `Announce` and the open tab decides whether a toast appears, and a deferred mail is discarded as soon as `read_at` is set. Whoever saw the toast has read it; whoever was away has not.
+
+## 📋 Inbox & preferences
+
+The package ships **no routes** — every operation is a function you call from your own handlers, so the response shape stays yours:
+
+```go
+inbox, err := delivery.List(ctx, user, delivery.ListOptions{Limit: 20})
+unread, err := delivery.CountUnread(ctx, user)
+
+moved, err := delivery.MarkAsRead(ctx, user, id) // scoped to user
+read, err := delivery.MarkAllAsRead(ctx, user)
+
+err = delivery.SetPreference(ctx, user, notifications.MemberInvitedType, delivery.Mail, delivery.Always)
+```
+
+A preference resolves three tiers deep, and **you decide which of them your UI offers**:
+
+```
+1. row for (recipient, type, channel)      → wins
+2. row for (recipient, group:…, channel)   → otherwise
+3. the type's Definition                    → otherwise
+```
+
+A quietable channel takes `Off`, `WhenAway` or `Always` — the last one skips the `SuppressionPolicy` — and any other channel takes `Off` or `On`. A type can make `Always` a channel's default with `Definition.Always`; a stored row still wins over it.
+
+> [!TIP]
+> `delivery.ClearPreference` **clears** a preference rather than switching it off — it puts the recipient back on the type's default, and is what a "reset" button wants.
+
+<details>
+<summary>The settings grid, and why storage stays sparse</summary>
+
+`delivery.ListPreferences(ctx, user)` returns every registered type against every channel it offers this recipient, with what applies today and where it came from (`type`, `group` or `default`) — the [settings page guide](docs/2.guides/3.build-a-settings-page.md) walks through it.
+
+Every function takes the recipient first and scopes to their rows, so an ID coming from a request cannot reach somebody else's notification.
+
+The `type` column carries either a type key or a `group:`-prefixed one — one prefix, not a second schema. Group-level is enough to start with; thirty individual switches are not a settings page anyone reads, and refining later costs a UI row and no migration.
+
+Only deviations are stored, so a type added next month takes effect immediately, with its own default, for every recipient who never said anything about it — and no backfill exists to forget to run.
+
+</details>
+
+## 📡 Events & broadcasting
+
+Every stored notification dispatches one event:
+
+```go
+laravel.Listen(func(ctx context.Context, e delivery.NotificationBroadcasted) error {
+	_ = e.Notification.PublicID // the stored row's key
+	_ = e.Notification.Announce // whether this one should interrupt
+	return nil
+})
+```
+
+`MarkAsRead` and `MarkAllAsRead` dispatch `NotificationRead` whenever a row actually moved, so every other open tab can correct its badge (`PublicID` is nil after a mark-all, `UnreadCount` is the count after the read).
+
+Both broadcast as `NotificationBroadcasted` / `NotificationRead` on the recipient's private channel: what its `ReceivesBroadcastNotificationsOn` method returns, or its morph name and key, such as `private-user.1`. Authorise it with your own channel route.
+
+> [!NOTE]
+> A type's `NoBroadcast` switches off `NotificationBroadcasted` for a bulk send that must not fan out ten thousand WebSocket events. It does not silence `NotificationRead`, since the unread count spans every type.
+
+## 🧩 Extending it
+
+| Extension point     | Default                          | Controls                                             |
+| :------------------ | :------------------------------- | :--------------------------------------------------- |
+| `SuppressionPolicy` | `NeverSuppress`                  | Gate 4 — when a channel is a bad idea right now      |
+| `Channel`           | `Inbox`, `Live`, `Mail`          | Which channels exist, and how the gate chain treats each |
+| `Type`              | yours                            | The type key, its group, its channel definition      |
+| `Group`             | yours                            | The bucket the middle preference tier stores against |
+
+<details>
+<summary>Adding push, SMS or a third-party channel</summary>
+
+A channel is a message type the notification package already knows how to send, plus how the gate chain should treat it:
+
+```go
+var WebPush = delivery.NewChannel[webpush.Message]("web_push", delivery.ChannelOptions{
+	Configurable: true,
+	Quietable:    true,
+	Order:        30,
+	Available: func(ctx context.Context, notifiable any) bool {
+		return hasSubscription(ctx, notifiable)
+	},
+})
+```
+
+Add it to `cfg.Channels`, name it in a type's `Definition`, and return a `webpush.Message` in `notification.Messages.Channels`. The package that sends the message registers its own notification channel; this module builds none. See [Add a channel](docs/2.guides/2.add-a-channel.md).
+
+</details>
+
+## 🗄️ Data model
+
+| Table                      | Holds                                                                  |
+| :------------------------- | :--------------------------------------------------------------------- |
+| `delivered_notifications`  | `notifiable_type`, morph key, `type`, `payload`, `read_at`, timestamps |
+| `notification_preferences` | notifiable morph, `type`, `channel`, `enabled`, `bypass_suppression`   |
+
+<details>
+<summary>Three schema decisions worth knowing before you extend it</summary>
+
+- **The recipient is a morph, not a `user_id`.** An invitation — a model of its own — sent to somebody with no account yet still needs a row, and a `NOT NULL user_id` has none for it.
+- **There is no tenant column.** Filtering an inbox by the active tenant produces a bell that hides things depending on where the reader happens to be standing. The tenant belongs in `Payload`, where the message text needs it anyway.
+- **The table is not called `notifications`.** Leaving that name free is what lets an application keep a database channel of its own alongside this package.
+
+</details>
+
+## 🧹 Pruning
+
+```bash
+laravel notification-delivery:prune                         # windows from the settings — both unset by default
+laravel notification-delivery:prune --days=365 --read-days=90
+```
+
+Two windows, because read notifications go stale faster than unread ones. Both default to unset: **never delete**. A record of who was invited when can be the reason somebody still has access years later, and that call is yours, not a package default's. The command ships **unscheduled** — add it to your schedule with `s.Command("notification-delivery:prune").DailyAt("03:20")`.
+
+## 🔁 Sharing a database with laravel-notification-delivery
+
+The migrations carry the same names, tables, columns and indexes as [laravel-notification-delivery](https://github.com/kirchDev/laravel-notification-delivery)'s for the same settings, and the payload is stored in the same JSON shape, so a notification stored by one application shows up in the other's inbox. The one thing to align is the morph type: Laravel for Go stores `user`, Laravel stores `App\Models\User` unless a morph map says otherwise. The [guide](docs/2.guides/5.share-a-database-with-laravel-notification-delivery.md) walks through it.
+
+<details>
+<summary>Where this module differs from laravel-notification-delivery</summary>
+
+| laravel-notification-delivery                         | This module                                                                                             | Why                                                                                                             |
+| :---------------------------------------------------- | :------------------------------------------------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------- |
+| `Notification::send()`, the gate chain answers `via()` | `delivery.Send`, which hands the survivors to `notification.Send`                                       | Laravel for Go's notifications route by message type and have no `via()` to answer.                             |
+| Types and channels are enums listed in config         | `delivery.Type` and `delivery.Channel` values in `Config.Types` / `Config.Channels`                     | Go has no enums with methods; a value is the closest stable, comparable thing.                                  |
+| Six action classes                                    | Functions: `List`, `CountUnread`, `MarkAsRead`, `MarkAllAsRead`, `ListPreferences`, `SetPreference`, `ClearPreference` | No container to resolve actions from; `ClearPreference` replaces passing `null`.                                |
+| Swappable Eloquent models                             | The tables are queried directly                                                                         | Table names come from the settings at run time, which a Go model's fixed table cannot follow.                   |
+| A per-request decision memo                           | Preferences are loaded once per send, list or settings page                                             | `Send` decides each recipient once in one call, so there is nothing to memoise across calls.                    |
+| `suppression.policy` `null` auto-detects device-sessions | `NOTIFICATION_DELIVERY_SUPPRESSION_POLICY=never` or `device_sessions`                                 | A Go binary cannot detect an installed package; the devices table may also belong to the PHP application.     |
+| The deferred job re-renders `toMail()`                | The job carries the held message — mail already rendered — and reloads the recipient through `Morphs`   | A queued job holds data, not a notification value with methods; the mail is the one the recipient would have got. |
+| A broadcast channel like `App.Models.User.1`          | `user.1` (morph name and key)                                                                           | Go models have no class name; `ReceivesBroadcastNotificationsOn` overrides it on both sides.                    |
+| `ListNotifications` with `limit` clamped to at least 1 | `ListOptions.Limit` of zero or less means 20                                                            | A zero value is Go's "not set".                                                                                 |
+| No env variables                                      | `NOTIFICATION_DELIVERY_*`, derived from the config keys                                                 | Laravel for Go configures packages from the environment.                                                        |
+
+</details>
+
+## 🚨 Errors and startup checks
+
+`SetPreference` and `ClearPreference` return `NotConfigurableError` for a channel the recipient may not switch (the inbox), `UnacceptedPreferenceError` for a preference the channel cannot express (`On` for mail, `Always` for live) and `UnsavedNotifiableError` for a model without a key. All three answer **422**.
+
+`Register` checks every setting when the application starts — table and column names, key types, the suppression windows, the retention windows and the registered types and channels — so a typo stops the deploy instead of the first send.
+
+## ⚙️ Configuration
+
+Every setting has an environment variable; configure functions passed to `New` run after the environment and win. Types, channels and your own suppression policy are set in code.
+
+<details>
+<summary>All settings</summary>
+
+| Env                                                 | `Config` field                          | Default                                  |
+| :-------------------------------------------------- | :-------------------------------------- | :--------------------------------------- |
+| `NOTIFICATION_DELIVERY_TABLE_NOTIFICATIONS`         | `Tables.Notifications`                  | `delivered_notifications`                |
+| `NOTIFICATION_DELIVERY_TABLE_PREFERENCES`           | `Tables.Preferences`                    | `notification_preferences`               |
+| `NOTIFICATION_DELIVERY_NOTIFIABLE_MORPH_KEY`        | `NotifiableMorphKey`                    | `notifiable_id`                          |
+| `NOTIFICATION_DELIVERY_PRIMARY_KEY_TYPE`            | `Keys.Primary`                          | `id` (`uuid`, `ulid`)                    |
+| `NOTIFICATION_DELIVERY_NOTIFIABLE_MORPH_KEY_TYPE`   | `Keys.Notifiable`                       | `id` (`uuid`, `ulid`)                    |
+| —                                                   | `Channels`                              | `Inbox`, `Live`, `Mail`                  |
+| —                                                   | `Types`                                 | none                                     |
+| `NOTIFICATION_DELIVERY_SUPPRESSION_POLICY`          | `Suppression.Policy`                    | `never` (`device_sessions`, or your own) |
+| `NOTIFICATION_DELIVERY_SUPPRESSION_PRESENCE_WINDOW` | `Suppression.PresenceWindow` (seconds)  | `300`                                    |
+| `NOTIFICATION_DELIVERY_SUPPRESSION_DEFER`           | `Suppression.Delay` (seconds)           | `120`                                    |
+| `DEVICE_SESSIONS_TABLE_DEVICES`                     | `Suppression.DevicesTable`              | `user_devices`                           |
+| `DEVICE_SESSIONS_USER_FOREIGN_KEY`                  | `Suppression.DevicesUserForeignKey`     | `user_id`                                |
+| `NOTIFICATION_DELIVERY_PRUNE_RETENTION_DAYS`        | `Prune.RetentionDays`                   | unset: never delete                      |
+| `NOTIFICATION_DELIVERY_PRUNE_RETENTION_DAYS_READ`   | `Prune.ReadRetentionDays`               | unset: never delete                      |
+
+The two `DEVICE_SESSIONS_*` variables are the ones laravel-go-device-sessions reads, so an application running both sets them once.
+
+</details>
+
+## 🌍 Translation runs on two tracks
+
+Unavoidably: the inbox translates in the **frontend**, so a language switch takes effect without a reload; mail translates **server-side**, in the recipient's locale. `Payload` therefore returns a translation key and its arguments, never a rendered string. Same key on both sides — and write the test that asserts every type has an entry on both.
+
+## 🧪 Testing your notifications
+
+With `notificationtest`, assert on `delivery.Gated` — the notification `Send` hands the notification package — rather than on your own type:
+
+```go
+sent.AssertSentTo(user, func(s notificationtest.Sent[delivery.Gated]) bool {
+	return s.Notification.Type.Key == "organisation.member.invited" && s.Mail != nil
+})
+```
+
+## 📚 Documentation
+
+How a notification is delivered, the gate chain, types and channels, how a preference resolves, and guides for sending, adding a channel, a settings page, a suppression policy and a database shared with Laravel: [docs/](docs/index.md). The API reference is on [pkg.go.dev](https://pkg.go.dev/github.com/kirchDev/laravel-go-notification-delivery).
 
 ## 🤝 Contributing
 
-PRs welcome. Conventional Commits required (enforced via commitlint). Husky runs the project's linters/formatters on `git commit`.
+PRs welcome — branch off and target `dev`. Conventional Commits required (enforced via commitlint); husky lints and formats on `git commit`. `go test ./...` runs the suite on in-memory SQLite, each test on its own application — no host app required. Setup and the full set of checks: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 > [!TIP]
-> Run `pnpm check:fix` before pushing — CI will catch what husky missed.
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow.
+> Run `pnpm check:fix` (meta tooling) and `gofmt -s -w .` before pushing — CI will catch what husky missed.
 
 ## 🛣️ Versioning
 
-[Semantic Versioning](https://semver.org/) via [release-please](https://github.com/googleapis/release-please) — see [CHANGELOG.md](CHANGELOG.md).
+[Semantic Versioning](https://semver.org/) via [release-please](https://github.com/googleapis/release-please) — see [CHANGELOG.md](CHANGELOG.md). Laravel for Go is pre-1.0 as well, so a minor release of this module may follow a breaking `go.laravel.com` minor.
 
 ## 📄 License
 

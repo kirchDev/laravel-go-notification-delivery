@@ -1,70 +1,34 @@
-# scaffold
+# laravel-go-notification-delivery
 
-A **GitHub template repository**: the meta layer (lint, format, hooks, CI, CodeQL, Dependabot, release-please, issue/PR templates, meta docs) every new kirchDev repo starts with. There is no application code, and downstream code can be any stack — so every default must make sense for _every_ repo created from it, not one project type.
-
-Why each default is set the way it is — the reasoning these rules leave out — is in `docs/1.concepts/`.
+A Go **library module**, not an app: the delivery layer for [Laravel for Go](https://laravel.com/go/docs)'s notifications (`go.laravel.com`) — a stored inbox with read state, per-recipient channel preferences, and a gate chain that decides each channel before anything is sent. Module `github.com/kirchDev/laravel-go-notification-delivery`, package `delivery`. It follows Laravel for Go's package guide (https://laravel.com/go/docs/packages). There is no host app: each test builds its own application with `newApp` in `helpers_test.go` (`laraveltest.New`, `RefreshDatabase`) on in-memory SQLite.
 
 ## Commands
 
-`pnpm check` is the gate (`lint` + `format` + `typecheck` + `check:policy`); CI runs the same script. There is no test suite. `pnpm format` only checks — fix with `pnpm format:fix` or `pnpm check:fix`. Every script: `package.json`.
+- `go test ./...`, `gofmt -s -l .` (must print nothing; fix with `gofmt -s -w .`), `go vet ./...`, `golangci-lint run`.
+- `pnpm check` / `check:fix` — oxlint + oxfmt over JS, JSON, YAML and Markdown, the TypeScript typecheck, and the permission-policy parity check.
+- The gate is `verify` in `.tituskirch-skills.json`.
+- Conventional Commits, enforced by commitlint. Never `--no-verify` unless asked. release-please cuts releases on `main`; the tag is the release, the Go module proxy serves it.
 
-## Conventions
+## Architecture
 
-- **Node 24, pnpm 12**, pinned in `.nvmrc`, `engines` and `packageManager`. Keep `minimumReleaseAge: 4320` and `nodeLinker: isolated` in `pnpm-workspace.yaml`; leave `pmOnFail` unset (reason in the file).
-- **oxc, not eslint/prettier** — `.oxlintrc.json`, `.oxfmtrc.json`, rules deliberately minimal.
-- **TypeScript without a build step.** `scripts/check-policy-parity.ts` and the three `*.config.ts` run on Node's type stripping. `tsconfig.json` sets `erasableSyntaxOnly`: no enums, no parameter properties. A non-JS downstream repo drops `tsconfig.json`, the `typecheck` script and the types.
-- **Hooks:** Husky runs `lint-staged` on pre-commit and `commitlint` on commit-msg. `README.md` and `AGENTS.md` are free-form prose and stay out of `oxfmt`.
-- **Conventional Commits** via `@commitlint/config-conventional`. Never `--no-verify` unless asked.
-- **release-please** (`release-please-config.json`, `.release-please-manifest.json`, `release-please.yml`): `release-type: node`, `v`-prefixed tags. Downstream repos reset to `0.0.0` per README → _Resetting release-please_.
-- **Dependabot:** one grouped minor/patch PR per ecosystem, majors separate, 3-day cooldown. The security-update blocks in `.github/dependabot.yml` must never get `target-branch` (reason in the file).
+- `delivery.go` wires everything: `New` / `Register` read `Config` from `app.Env()`, apply the configure functions, validate (`check`), then register the service (`From(ctx)`), the migrations, the prune command and the `DeliverDeferred` job. `Register` assigns, never appends, so running it twice is harmless.
+- `Send` (`send.go`) is the entry point, because the notification package routes by message type and has no `via()` to answer. Per recipient: load preferences once → `decide` (`decision.go`, gates 1–4) → store the inbox row and dispatch `NotificationBroadcasted` → pass only the surviving channels' parts of `Messages` to `notification.Send` wrapped in `Gated` → dispatch a `DeliverDeferred` per held-back channel.
+- A `Channel` (`channel.go`) knows how to pick its part out of `notification.Messages`, hold it as JSON and resume it. Mail is held rendered (`mail.Email`), so the job needs no notification value. `DeliverDeferred` (`job.go`) reloads the recipient through `model.FindMorph`, drops the delivery if the newest row of the type was read, re-runs gates 1–3 (`recheck`) and sends.
+- Preferences (`preferences.go`) resolve type row → `group:` row → `Definition`, from one query per operation.
+- Table names, the morph key column and key types come from `Config` at run time — in the queries and in the migrations. The tables are queried with `db.Table`, not models; `storedRow` aliases the morph key to `notifiable_key`.
+- Migrations run without the application's context: `migrations.For(settings)` closes over the settings, and `migrations.All` is `For(Defaults())`.
 
-## Workflows are calls, not copies
+## Things that are easy to get wrong
 
-Every `.github/workflows/*.yml` is a stub calling a body in [`kirchDev/workflows`](https://github.com/kirchDev/workflows), pinned to a commit SHA with the version as a trailing comment; Dependabot raises the bumps.
-
-- **Never paste a body back in.** A stub that almost fits needs an input on the body or an own job beside the call — see `docs/1.guides/2.add-a-body.md` there.
-- A repo that publishes adds its own job to `release-please.yml`, gated on `needs.release-please.outputs.release-created`.
-- A compiled language goes into `codeql.yml`'s `languages` input, not a forked workflow.
-- `ci.yml` runs the `check` script, so a new check needs no workflow change.
-
-## Branching model
-
-`dev` is the integration branch: branch off and PR into `dev`; the promotion PR (`promotion-pr.yml`) rolls `dev` into `stage` if that branch exists, else into `main`; release-please releases from `main`.
-
-> [!IMPORTANT]
-> A repo created from this template has the `dev` config but **no `dev` branch**. Create it before the first Dependabot run — with `target-branch: 'dev'` pointing nowhere, Dependabot opens nothing.
-
-- Merge the promotion PR with a **merge commit, never a squash** — a squash collapses the `feat:`/`fix:` commits into one `chore:` and release-please cuts nothing.
-- **Main-only** is three removals: delete `promotion-pr.yml`, drop both `target-branch: 'dev'` lines from `.github/dependabot.yml`, set `pr.base` to `"main"` in `.tituskirch-skills.json`. Leave `dev` in the `ci.yml`/`codeql.yml` branch filters: a missing branch is a no-op, and without it PRs into `dev` get no CI.
-- A variant that only deletes stays documented here, never vendored as files.
-
-## Public vs private repos
-
-- **CodeQL** needs GitHub Advanced Security, free only on public repos. A private repo without GHAS deletes `codeql.yml` (likewise other GHAS-gated features).
-- **License:** public ships MIT (`LICENSE` + README footer). Private removes both and sets `"license": "UNLICENSED"` in `package.json`; `"private": true` already ships with the template.
-- **Discord:** `.github/ISSUE_TEMPLATE/config.yml` routes questions, ideas and possible bugs to the repo's Discord forum. A private repo has none — drop `contact_links`, optionally add a `question.yml`.
-
-## Agent setup
-
-- `.tituskirch-skills.json` configures the [TitusKirch skills](https://github.com/TitusKirch/skills); change it through the `tituskirch-skills-config` skill.
-- The skills are installed with `pnpm dlx skills add TitusKirch/skills`, never vendored. `pnpm skills:update` refreshes the project-scoped ones in `skills-lock.json`.
-- `.claude/settings.local.json` holds per-machine overrides and is gitignored.
-
-## Permission policy
-
-`.claude/settings.json` and `.codex/rules/default.rules` carry the same block list and **change together**. `pnpm check:policy` proves parity in both directions; test a single Codex rule with `codex execpolicy check --pretty --rules .codex/rules/default.rules -- <command>`.
-
-- **`deny` may be generous** and covers every stack kirchDev repos might grow into. It holds only what a mistaken "yes" cannot undo: wrecking the machine (`dd`, `mkfs`, `chmod -R`, `rm -rf /…`), tearing down remote state (`terraform destroy`, `gh repo delete`, …), or losing work without recovery (force-push, `reset --hard`, `stash drop`, `reflog expire`, `gc --prune=now`). Ordinary local development — `rm -rf node_modules`, `docker compose down -v`, `php artisan tinker`, deleting a remote branch — prompts instead.
-- **`allow` stays short:** only what runs many times per session — read-only git, `git push`, `ls`/`grep`/`rg`, the project's check scripts. Everything else prompts.
-- A gap the two rule languages force (string prefix vs. argv tokens, e.g. `Bash(aws iam delete-:*)`) must be declared in `DELIBERATE` in `scripts/check-policy-parity.ts` and in the rules header; the check fails on an undeclared and on a stale declaration.
-- Parity covers the same **spellings**, not completeness: neither file normalises flag order or case, sees flags before a subcommand (`docker compose -f x.yml down -v`), or knows which branch a push targets — protect release branches with branch protection.
-- Downstream repos keep `deny` as-is and swap the `pnpm` lines in `allow` for their stack.
-
-> [!IMPORTANT]
-> **Never allow a rule that runs arbitrary code** — `php artisan tinker --execute`, `pnpm exec turbo run`, `find . *`, a raw `pnpm dlx`, an SQL-executing MCP tool. One such rule voids the whole `deny` list.
-
-## Editing the template
-
-- Every `TitusKirch/scaffold` reference is a placeholder; keep them catchable by one `grep -rn "TitusKirch/scaffold"`.
-- READMEs and meta files follow `/write-readme`: centered hero, prescribed section emojis, the fixed MIT footer, GitHub callouts instead of plain blockquotes.
-- When a config choice is unclear, check `../forgemap`, the reference implementation.
+- The inbox broadcast always runs for a stored row (unless the type sets `NoBroadcast`); `live` only sets `Announce`. Don't split them into two events — muting the toast must never stale the bell.
+- A missing preference row means the type's default, never off. `Off` and `ClearPreference` are different operations.
+- The suppression policy is asked only for quietable channels whose preference is not `Always`, and never again by the deferred job — a re-deferring job would hold a notification forever.
+- `identify` returns a nil key for anything without one (`notification.Routes`, an unsaved model): such a recipient gets mail but no inbox row and no preferences.
+- `model.FindMorph` panics without `laravel.Options.Morphs`; `findNotifiable` recovers it into an error. A recipient that was deleted meanwhile ends the job quietly.
+- The migrations keep laravel-notification-delivery's names (`0001_01_01_<sequence>_<name>`), columns and fixed index names, so a shared database counts them as run. Don't rename them; a new migration takes the next sequence number.
+- The stored payload's JSON shape (`name`, `payload`, `actions`, `{}` / `[]` for empty) is shared with the PHP package; reading stays lenient.
+- Errors the package returns carry a `StatusCode()`; don't return a bare `errors.New` from a public function where a typed error fits.
+- `laravel.ServicesOf` panics without an application scope: tests take their context from `client.Context()`.
+- `laravel.Options.QueryListener` also sees the migrations; a test counting queries resets its counter after the app is built.
+- Console output from `Info` and errors goes to stderr; assert it with `AssertErrorOutputContains`.
+- Code comments explain the why on their own terms — don't justify code by pointing at the PHP package.
