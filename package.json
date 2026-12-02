@@ -1,7 +1,7 @@
 {
   "$schema": "https://www.schemastore.org/package.json",
   "name": "@kirchdev/laravel-go-notification-delivery",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Meta tooling (lint, format, commit hooks) for the laravel-go-notification-delivery Go module. The module itself is served by the Go module proxy, not npm.",
   "keywords": [
