@@ -2,7 +2,7 @@
 
 # No publish job: the Go module proxy serves a module from its version tags, so
 # the tag release-please pushes is the release.
-name: Release Please
+name: Release
 
 on:
   push:
