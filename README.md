@@ -10,6 +10,8 @@
 [![Go](https://img.shields.io/github/go-mod/go-version/kirchDev/laravel-go-notification-delivery?style=flat-square&color=00add8)](go.mod)
 [![License: MIT](https://img.shields.io/github/license/kirchDev/laravel-go-notification-delivery?style=flat-square&color=10b981)](LICENSE)
 
+**Looking for Laravel (PHP) or Laravel Rust?** → [laravel-notification-delivery](https://github.com/kirchDev/laravel-notification-delivery) · [laravel-rust-notification-delivery](https://github.com/kirchDev/laravel-rust-notification-delivery)
+
 </div>
 
 ---
