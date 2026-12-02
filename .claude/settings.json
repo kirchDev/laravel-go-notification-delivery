@@ -17,7 +17,12 @@
       "Bash(pnpm format)",
       "Bash(pnpm format:fix)",
       "Bash(pnpm check)",
-      "Bash(pnpm check:fix)"
+      "Bash(pnpm check:fix)",
+      "Bash(gofmt -s -l .)",
+      "Bash(go vet ./...)",
+      "Bash(golangci-lint run)",
+      "Bash(go build ./...)",
+      "Bash(go test ./...)"
     ],
     "deny": [
       "Bash(git push --force:*)",
