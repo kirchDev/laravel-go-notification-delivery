@@ -1,14 +1,15 @@
 ---
-title: Documentation
-description: Why the scaffold meta layer is built the way it is — the reasoning its files and AGENTS.md leave out.
-icon: lucide:book-open-text
+title: 'laravel-go-notification-delivery documentation'
+description: 'How the delivery layer is put together, and how a Laravel for Go application builds on it.'
+icon: 'lucide:book-open-text'
+navigation: false
 ---
 
-The rules live in [`AGENTS.md`](https://github.com/TitusKirch/scaffold/blob/main/AGENTS.md)
-and in the files themselves; setting a new repo up is the
-[README](https://github.com/TitusKirch/scaffold#readme)'s job. These pages hold
-what neither can state: why each default is set the way it is, and what was
-rejected along the way.
+This module adds three things to Laravel for Go's notifications: persistence with read state, per-recipient channel preferences, and a gate chain that decides each channel before anything is sent. These pages cover the parts a reader cannot recover from the source — how the pieces relate, why they are shaped the way they are, and how to build on them.
+
+## Sections
 
 ::page-cards
 ::
+
+Everything else has a home that cannot go stale: installation, the settings table and where the module differs from laravel-notification-delivery are in the [README](https://github.com/kirchDev/laravel-go-notification-delivery#readme), the API reference is on [pkg.go.dev](https://pkg.go.dev/github.com/kirchDev/laravel-go-notification-delivery), and the development setup is in [CONTRIBUTING.md](https://github.com/kirchDev/laravel-go-notification-delivery/blob/main/CONTRIBUTING.md).
