@@ -152,7 +152,7 @@ func (d *Delivery) hold(ctx context.Context, notifiable any, t Type, deferral De
 // application's own type:
 //
 //	sent.AssertSentTo(user, func(s notificationtest.Sent[delivery.Gated]) bool {
-//		return s.Type.Key == "organisation.member.invited" && s.Mail != nil
+//		return s.Notification.Type.Key == "organisation.member.invited" && s.Mail != nil
 //	})
 type Gated struct {
 	// Notification is the application's notification, or nil for a channel a
