@@ -2,7 +2,7 @@
 
 # 🔔 laravel-go-notification-delivery
 
-**The layer [Laravel for Go](https://laravel.com/go/docs)'s notifications leave out — stored notifications with read state, per-recipient channel preferences, and a gate chain that decides delivery before anything is sent, on the same schema as [laravel-notification-delivery](https://github.com/kirchDev/laravel-notification-delivery).**
+**Notification delivery for [Laravel for Go](https://laravel.com/go/docs) — stored notifications with read state, per-recipient channel preferences, and a gate chain that decides delivery before any channel runs, on the same schema as [laravel-notification-delivery](https://github.com/kirchDev/laravel-notification-delivery).**
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/kirchDev/laravel-go-notification-delivery.svg)](https://pkg.go.dev/github.com/kirchDev/laravel-go-notification-delivery)
 [![Release](https://img.shields.io/github/v/release/kirchDev/laravel-go-notification-delivery?style=flat-square&color=4f46e5)](https://github.com/kirchDev/laravel-go-notification-delivery/releases)
