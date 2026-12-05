@@ -10,7 +10,7 @@
 [![Go](https://img.shields.io/github/go-mod/go-version/kirchDev/laravel-go-notification-delivery?style=flat-square&color=00add8)](go.mod)
 [![License: MIT](https://img.shields.io/github/license/kirchDev/laravel-go-notification-delivery?style=flat-square&color=10b981)](LICENSE)
 
-**Looking for Laravel (PHP) or Laravel Rust?** → [laravel-notification-delivery](https://github.com/kirchDev/laravel-notification-delivery) · [laravel-rust-notification-delivery](https://github.com/kirchDev/laravel-rust-notification-delivery)
+**Looking for Laravel or Laravel for Rust?** → [laravel-notification-delivery](https://github.com/kirchDev/laravel-notification-delivery) · [laravel-rust-notification-delivery](https://github.com/kirchDev/laravel-rust-notification-delivery)
 
 </div>
 
@@ -313,7 +313,7 @@ Every setting has an environment variable; configure functions passed to `New` r
 | `NOTIFICATION_DELIVERY_PRUNE_RETENTION_DAYS`        | `Prune.RetentionDays`                   | unset: never delete                      |
 | `NOTIFICATION_DELIVERY_PRUNE_RETENTION_DAYS_READ`   | `Prune.ReadRetentionDays`               | unset: never delete                      |
 
-The two `DEVICE_SESSIONS_*` variables are the ones laravel-go-device-sessions reads, so an application running both sets them once.
+The two `DEVICE_SESSIONS_*` variables are the ones `laravel-go-device-sessions` reads, so an application running both sets them once.
 
 </details>
 
