@@ -46,7 +46,7 @@ Agent guidance lives in [AGENTS.md](AGENTS.md). Claude Code 2.1.277+ reads it di
 
 ## Releases
 
-release-please on `main` turns `feat:`/`fix:` commits into a release PR; merging it tags the release, and the Go module proxy serves the module from the tag.
+bumpthis on `main` turns `feat:`/`fix:` commits into a release PR; merging it tags the release, and the Go module proxy serves the module from the tag.
 
 ## License
 
