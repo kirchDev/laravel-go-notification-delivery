@@ -76,7 +76,7 @@ func (NeverSuppress) Decide(context.Context, any, Type, Channel) Verdict {
 }
 
 // DeviceSessionSuppression is a presence-aware policy for applications that
-// track devices with laravel-go-device-sessions, or share a database with an
+// track devices with `laravel-go-device-sessions`, or share a database with an
 // application that does.
 //
 // Somebody with a device seen moments ago is looking at the application right
