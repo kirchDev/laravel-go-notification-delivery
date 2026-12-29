@@ -205,7 +205,11 @@ func newApp(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 	t.Helper()
 
 	with = append([]laraveltest.Option{
-		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"}),
+		laraveltest.Env(map[string]string{
+			"DATABASE_URL": "sqlite::memory:",
+			// One key for every application, so one can run another's jobs.
+			"APP_KEY": "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+		}),
 		laraveltest.RefreshDatabase,
 	}, with...)
 
