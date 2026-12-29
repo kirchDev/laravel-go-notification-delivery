@@ -178,8 +178,8 @@ func (d *Delivery) hold(ctx context.Context, notifiable any, t Type, locale stri
 		Locked:  t.Definition.IsLocked(deferral.Channel),
 		Channel: deferral.Channel.key,
 		Locale:  locale,
-		Held:    h,
 	}
+	content := sealed{Held: h}
 	morphType, key := identify(notifiable)
 	if key != nil {
 		job.NotifiableType, job.NotifiableID = morphType, keyString(key)
@@ -187,13 +187,16 @@ func (d *Delivery) hold(ctx context.Context, notifiable any, t Type, locale stri
 		// A recipient without a key can't be loaded back, so the job keeps
 		// the address it is sent to. Nothing can be stored against such a
 		// recipient, so there is nothing for the job to re-check either.
-		job.MailTo = &address
+		content.MailTo = &address
 	} else {
 		// Neither loadable nor addressable later: deliver now rather than
 		// lose the channel.
 		return notification.Locale(locale).Send(ctx, Gated{Notification: original, Type: t, Channels: []string{deferral.Channel.key}, messages: part}, notifiable)
 	}
 
+	if job.Sealed, err = content.seal(ctx); err != nil {
+		return err
+	}
 	_, err = queue.Delay(deferral.Delay).Dispatch(ctx, job)
 
 	return err
