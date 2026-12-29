@@ -1,5 +1,17 @@
 # Changelog
 
+# 0.3.0 (2026-12-29)
+
+## Features
+
+- queue held-back channels as their notification asks (#31, [5ea6bd7](https://github.com/kirchdev/laravel-go-notification-delivery/commit/5ea6bd79ab64c8daa04ede4e03a3d46342a215c2))
+
+## Bug Fixes
+
+- encrypt the content of held-back channels in the queue (#27, [aae698f](https://github.com/kirchdev/laravel-go-notification-delivery/commit/aae698f4adf0bdc5d4bbf9e8a8ec9ba37ec0085d))
+- broadcast on every channel a recipient names (#28, [eb72ff0](https://github.com/kirchdev/laravel-go-notification-delivery/commit/eb72ff0cdd64d439e253aa7c23f768692f128c5e))
+- migrate UUID and ULID recipients on MySQL (#30, [63da93b](https://github.com/kirchdev/laravel-go-notification-delivery/commit/63da93b0faef48e9c41817dcf968bdde34564494))
+
 # 0.2.0 (2026-12-29)
 
 ## ⚠ BREAKING CHANGES
