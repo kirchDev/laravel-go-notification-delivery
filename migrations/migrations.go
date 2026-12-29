@@ -115,7 +115,7 @@ func (s Settings) createNotificationPreferences(ctx context.Context) error {
 		// Either a type key ("organisation.member.invited") or a group key
 		// ("group:organisation"): one prefix rather than a second schema.
 		table.String("type")
-		table.String("channel")
+		table.String("channel").Length(channelLength(s.MorphKeyType))
 		table.Boolean("enabled")
 		table.Timestamps()
 
@@ -131,6 +131,19 @@ func (s Settings) addBypassSuppression(ctx context.Context) error {
 		// a backfill.
 		table.Boolean("bypass_suppression").Nullable().After("enabled")
 	})
+}
+
+// channelLength returns the length of the preferences' channel column.
+//
+// MySQL allows 3072 bytes in an index and counts four for a character. Three
+// columns of 255 leave notification_preferences_unique room for an integer
+// key, but not for the 36 or 26 characters of a UUID or a ULID.
+func channelLength(morphKey KeyType) int {
+	if morphKey == ID {
+		return 255
+	}
+
+	return 191
 }
 
 func primaryKey(table *schema.Blueprint, keyType KeyType) {
