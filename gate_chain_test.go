@@ -1,6 +1,7 @@
 package delivery_test
 
 import (
+	"context"
 	"testing"
 
 	"go.laravel.com/db"
@@ -188,8 +189,10 @@ func TestOnDemandRoutesReceiveMailButNoInbox(t *testing.T) {
 // onDemand sends TestNotification to any notifiable.
 type onDemand struct{ TestNotification }
 
-func (n onDemand) Payload(any) delivery.Payload { return n.TestNotification.Payload(nil) }
+func (n onDemand) Payload(ctx context.Context, _ any) delivery.Payload {
+	return n.TestNotification.Payload(ctx, nil)
+}
 
-func (n onDemand) Messages(any) (notification.Messages, error) {
-	return n.TestNotification.Messages(nil)
+func (n onDemand) Messages(ctx context.Context, _ any) (notification.Messages, error) {
+	return n.TestNotification.Messages(ctx, nil)
 }

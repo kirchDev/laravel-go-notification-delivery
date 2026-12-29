@@ -120,7 +120,7 @@ type TestNotification struct {
 
 func (n TestNotification) Type() delivery.Type { return n.T }
 
-func (n TestNotification) Payload(*User) delivery.Payload {
+func (n TestNotification) Payload(context.Context, *User) delivery.Payload {
 	return delivery.Payload{
 		Name:    "notification." + n.T.Key,
 		Payload: n.Args,
@@ -128,7 +128,7 @@ func (n TestNotification) Payload(*User) delivery.Payload {
 	}
 }
 
-func (n TestNotification) Messages(*User) (notification.Messages, error) {
+func (n TestNotification) Messages(context.Context, *User) (notification.Messages, error) {
 	return notification.Messages{
 		Mail:     mail.Message{Subject: "notification." + n.T.Key, Text: "You have a notification."},
 		Channels: []any{PushMessage{Title: n.T.Key}},

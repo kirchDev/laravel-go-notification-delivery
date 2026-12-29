@@ -231,7 +231,7 @@ type renderedMail struct {
 	email *mail.Email
 }
 
-func (m renderedMail) Build() mail.Message {
+func (m renderedMail) Build(context.Context) mail.Message {
 	return mail.Message{
 		From:        m.email.From,
 		ReplyTo:     m.email.ReplyTo,
