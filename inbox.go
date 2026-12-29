@@ -20,7 +20,8 @@ type Stored struct {
 	ID string
 	// NotifiableType is the recipient's morph type.
 	NotifiableType string
-	// NotifiableID is the recipient's key.
+	// NotifiableID is the recipient's key: an integer, or a string for a UUID or
+	// a ULID.
 	NotifiableID any
 	// Type is the notification's type key.
 	Type string
@@ -58,6 +59,10 @@ func (r storedRow) stored() Stored {
 		Type:           r.Type,
 		Payload:        r.Payload.V,
 		ReadAt:         r.ReadAt,
+	}
+	// MySQL returns a UUID or a ULID as bytes when the target has no type.
+	if text, ok := r.NotifiableKey.([]byte); ok {
+		s.NotifiableID = string(text)
 	}
 	if r.CreatedAt != nil {
 		s.CreatedAt = *r.CreatedAt
