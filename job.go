@@ -39,6 +39,9 @@ type DeliverDeferred struct {
 	Locked  bool       `json:"locked,omitempty"`
 	// Channel is the held-back channel's key.
 	Channel string `json:"channel"`
+	// Locale is the language [Locale] chose for the send, or empty to follow
+	// the recipient's.
+	Locale string `json:"locale,omitempty"`
 	// Held is the channel's part of the notification.
 	Held held `json:"held"`
 }
@@ -87,7 +90,7 @@ func (j DeliverDeferred) Handle(ctx context.Context) error {
 		return err
 	}
 
-	return notification.Send(ctx, Gated{Type: t, Channels: []string{channel.key}, Deferred: true, messages: messages}, notifiable)
+	return notification.Locale(j.Locale).Send(ctx, Gated{Type: t, Channels: []string{channel.key}, Deferred: true, messages: messages}, notifiable)
 }
 
 // wasRead reports whether notifiable read a notification of type t.

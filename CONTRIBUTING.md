@@ -24,7 +24,7 @@ go test ./...
 
 ## Checks
 
-The gate is `verify` in `.tituskirch-skills.json`:
+Run the following checks before pushing.
 
 ```bash
 pnpm check && test -z "$(gofmt -s -l .)" && go vet ./... && golangci-lint run && go test ./...

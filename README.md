@@ -87,7 +87,7 @@ type MemberInvited struct{ Organisation *models.Organisation }
 
 func (MemberInvited) Type() delivery.Type { return MemberInvitedType }
 
-func (n MemberInvited) Payload(*models.User) delivery.Payload {
+func (n MemberInvited) Payload(context.Context, *models.User) delivery.Payload {
 	return delivery.Payload{
 		Name:    "notification.organisation.member.invited",
 		Payload: map[string]any{"organisation": n.Organisation.Name},
@@ -95,9 +95,9 @@ func (n MemberInvited) Payload(*models.User) delivery.Payload {
 	}
 }
 
-func (n MemberInvited) Messages(*models.User) (notification.Messages, error) {
+func (n MemberInvited) Messages(ctx context.Context, _ *models.User) (notification.Messages, error) {
 	return notification.Messages{
-		Mail: mail.Message{Subject: "You were invited to " + n.Organisation.Name, Text: "…"},
+		Mail: mail.Message{Subject: lang.Get(ctx, "You were invited to :name", "name", n.Organisation.Name), Text: "…"},
 	}, nil
 }
 ```
@@ -319,7 +319,9 @@ The two `DEVICE_SESSIONS_*` variables are the ones `laravel-go-device-sessions` 
 
 ## 🌍 Translation runs on two tracks
 
-Unavoidably: the inbox translates in the **frontend**, so a language switch takes effect without a reload; mail translates **server-side**, in the recipient's locale. `Payload` therefore returns a translation key and its arguments, never a rendered string. Same key on both sides — and write the test that asserts every type has an entry on both.
+Unavoidably: the inbox translates in the **frontend**, so a language switch takes effect without a reload; mail translates **server-side**, in the recipient's language. `Payload` therefore returns a translation key and its arguments, never a rendered string. Same key on both sides — and write the test that asserts every type has an entry on both.
+
+`Send` passes `Payload` and `Messages` a `ctx` in the language of the recipient's `PreferredLocale` method, or else in the sender's, so `lang.Get(ctx, …)` needs no locale of its own. To choose the language yourself, send with `delivery.Locale("es").Send(ctx, …)`. A mail held back by the suppression policy keeps its language.
 
 ## 🧪 Testing your notifications
 

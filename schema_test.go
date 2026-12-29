@@ -158,7 +158,7 @@ func (u *UlidUser) MailAddress() mail.Address { return mail.Address{Email: u.Ema
 
 var (
 	uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	ulidPattern = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{26}$`)
+	ulidPattern = regexp.MustCompile(`^[0-9a-hjkmnp-tv-z]{26}$`)
 )
 
 func keyedApp(t *testing.T, keyType string) *laraveltest.Client {

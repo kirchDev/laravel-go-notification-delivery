@@ -31,7 +31,10 @@ type Channel struct {
 // delivery: an email rendered when the notification was sent, or the
 // channel's messages as JSON.
 type held struct {
-	Email    *mail.Email       `json:"email,omitempty"`
+	Email *mail.Email `json:"email,omitempty"`
+	// To are the addresses the mailable itself added beside the recipient,
+	// whose own address is looked up again on delivery.
+	To       []mail.Address    `json:"to,omitempty"`
 	Messages []json.RawMessage `json:"messages,omitempty"`
 }
 
@@ -149,7 +152,7 @@ var (
 				return notification.Messages{}, nil
 			}
 
-			return notification.Messages{Mail: renderedMail{h.Email}}, nil
+			return notification.Messages{Mail: renderedMail{email: h.Email, to: h.To}}, nil
 		},
 	}
 )
@@ -221,7 +224,8 @@ func holdMail(ctx context.Context, notifiable any, messages notification.Message
 		return held{}, err
 	}
 
-	return held{Email: email}, nil
+	// Render appends the recipient's own address to the mailable's.
+	return held{Email: email, To: email.To[:len(email.To)-1]}, nil
 }
 
 // renderedMail sends an email that was rendered when the notification was
@@ -229,12 +233,16 @@ func holdMail(ctx context.Context, notifiable any, messages notification.Message
 // that changed in the meantime is the one that receives it.
 type renderedMail struct {
 	email *mail.Email
+	to    []mail.Address
 }
 
-func (m renderedMail) Build() mail.Message {
+func (m renderedMail) Build(context.Context) mail.Message {
 	return mail.Message{
 		From:        m.email.From,
 		ReplyTo:     m.email.ReplyTo,
+		To:          m.to,
+		CC:          m.email.CC,
+		BCC:         m.email.BCC,
 		Subject:     m.email.Subject,
 		HTML:        m.email.HTML,
 		Text:        m.email.Text,
