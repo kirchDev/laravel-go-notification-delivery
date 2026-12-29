@@ -202,7 +202,7 @@ laravel.Listen(func(ctx context.Context, e delivery.NotificationBroadcasted) err
 
 `MarkAsRead` and `MarkAllAsRead` dispatch `NotificationRead` whenever a row actually moved, so every other open tab can correct its badge (`PublicID` is nil after a mark-all, `UnreadCount` is the count after the read).
 
-Both broadcast as `NotificationBroadcasted` / `NotificationRead` on the recipient's private channel: what its `ReceivesBroadcastNotificationsOn` method returns, or its morph name and key, such as `private-user.1`. Authorise it with your own channel route.
+Both broadcast as `NotificationBroadcasted` / `NotificationRead` on the recipient's private channels: what its `ReceivesBroadcastNotificationsOn` method returns, a `string` or a `[]string`, or its morph name and key, such as `private-user.1`. Authorise them with your own channel routes.
 
 > [!NOTE]
 > A type's `NoBroadcast` switches off `NotificationBroadcasted` for a bulk send that must not fan out ten thousand WebSocket events. It does not silence `NotificationRead`, since the unread count spans every type.

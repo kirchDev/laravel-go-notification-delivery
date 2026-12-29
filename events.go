@@ -7,7 +7,7 @@ import (
 )
 
 // NotificationBroadcasted reports that one notification reached one
-// recipient's inbox, and broadcasts it on the recipient's private channel.
+// recipient's inbox, and broadcasts it on the recipient's private channels.
 //
 // It is dispatched for every stored notification unless the type sets
 // NoBroadcast, because it carries the data sync as well as the interruption.
@@ -21,9 +21,9 @@ type NotificationBroadcasted struct {
 	Notification Payload
 }
 
-// BroadcastOn returns the recipient's private channel.
+// BroadcastOn returns the recipient's private channels.
 func (e NotificationBroadcasted) BroadcastOn() []broadcast.Channel {
-	return []broadcast.Channel{broadcast.Private(ChannelName(e.Notifiable))}
+	return privateChannels(e.Notifiable)
 }
 
 // BroadcastWith returns the payload a frontend merges into its inbox.
@@ -58,9 +58,9 @@ type NotificationRead struct {
 	UnreadCount int
 }
 
-// BroadcastOn returns the recipient's private channel.
+// BroadcastOn returns the recipient's private channels.
 func (e NotificationRead) BroadcastOn() []broadcast.Channel {
-	return []broadcast.Channel{broadcast.Private(ChannelName(e.Notifiable))}
+	return privateChannels(e.Notifiable)
 }
 
 // BroadcastWith returns the read row and the new count.
@@ -74,20 +74,44 @@ func (NotificationRead) BroadcastAs() string {
 	return "NotificationRead"
 }
 
-// ChannelName returns the private channel, without its private- prefix, that
-// the package's events reach notifiable on: what its
-// ReceivesBroadcastNotificationsOn method returns, or its morph type and key
-// joined by a dot, such as "user.1".
+// ChannelNames returns the private channels, without their private- prefix,
+// that the package's events reach notifiable on: what its
+// ReceivesBroadcastNotificationsOn method returns, a string or a []string, or
+// its morph type and key joined by a dot, such as "user.1". A recipient that
+// names no channel gets no broadcast.
 //
-// Both events go out on this one channel, so a delivery and a read can never
-// end up on two different channels for the same recipient. An application
-// authorises it with its own channel route, such as
+// Both events go out on these channels, so a delivery and a read can never
+// end up on different channels for the same recipient. An application
+// authorises each with its own channel route, such as
 // channel.Private("user.{id}", ...).
-func ChannelName(notifiable any) string {
-	if named, ok := notifiable.(interface{ ReceivesBroadcastNotificationsOn() string }); ok {
+func ChannelNames(notifiable any) []string {
+	switch named := notifiable.(type) {
+	case interface{ ReceivesBroadcastNotificationsOn() string }:
+		return []string{named.ReceivesBroadcastNotificationsOn()}
+	case interface{ ReceivesBroadcastNotificationsOn() []string }:
 		return named.ReceivesBroadcastNotificationsOn()
 	}
 	morphType, key := identify(notifiable)
 
-	return strings.Join([]string{morphType, keyString(key)}, ".")
+	return []string{strings.Join([]string{morphType, keyString(key)}, ".")}
+}
+
+// ChannelName returns the first of [ChannelNames], or "" when there is none.
+func ChannelName(notifiable any) string {
+	names := ChannelNames(notifiable)
+	if len(names) == 0 {
+		return ""
+	}
+
+	return names[0]
+}
+
+func privateChannels(notifiable any) []broadcast.Channel {
+	names := ChannelNames(notifiable)
+	channels := make([]broadcast.Channel, len(names))
+	for i, name := range names {
+		channels[i] = broadcast.Private(name)
+	}
+
+	return channels
 }
