@@ -13,10 +13,11 @@ A Go **library module**, not an app: the delivery layer for [Laravel for Go](htt
 
 - `delivery.go` wires everything: `New` / `Register` read `Config` from `app.Env()`, apply the configure functions, validate (`check`), then register the service (`From(ctx)`), the migrations, the prune command and the `DeliverDeferred` job. `Register` assigns, never appends, so running it twice is harmless.
 - `Send` (`send.go`) is the entry point, because the notification package routes by message type and has no `via()` to answer. Per recipient: load preferences once → `decide` (`decision.go`, gates 1–4) → store the inbox row and dispatch `NotificationBroadcasted` → pass only the surviving channels' parts of `Messages` to `notification.Send` wrapped in `Gated` → dispatch a `DeliverDeferred` per held-back channel.
+- `Send` builds `Payload` and `Messages` in the recipient's language (`Locale`, else `PreferredLocale`, else the sender's); the gates, the policy and the event's listeners keep the sender's `ctx`. `DeliverDeferred.Locale` holds only a language chosen with `Locale`.
 - A `Channel` (`channel.go`) knows how to pick its part out of `notification.Messages`, hold it as JSON and resume it. Mail is held rendered (`mail.Email`), so the job needs no notification value. `DeliverDeferred` (`job.go`) reloads the recipient through `model.FindMorph`, drops the delivery if the newest row of the type was read, re-runs gates 1–3 (`recheck`) and sends.
 - Preferences (`preferences.go`) resolve type row → `group:` row → `Definition`, from one query per operation.
 - Table names, the morph key column and key types come from `Config` at run time — in the queries and in the migrations. The tables are queried with `db.Table`, not models; `storedRow` aliases the morph key to `notifiable_key`.
-- Migrations run without the application's context: `migrations.For(settings)` closes over the settings, and `migrations.All` is `For(Defaults())`.
+- Migrations don't read the settings from their context: `migrations.For(settings)` closes over them, and `migrations.All` is `For(Defaults())`.
 
 ## Things that are easy to get wrong
 

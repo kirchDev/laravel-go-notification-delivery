@@ -1,10 +1,13 @@
 package delivery
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"reflect"
 
 	"go.laravel.com/event"
+	"go.laravel.com/lang"
 	"go.laravel.com/notification"
 	"go.laravel.com/queue"
 )
@@ -23,11 +26,40 @@ import (
 // n's Messages builds what each channel would send; Send passes on only the
 // parts of the channels that survived. A message for a channel the type does
 // not know is never sent.
+//
+// Each recipient with a PreferredLocale() string method, as [lang.Localized]
+// describes, is written to in that language, and the others in ctx's. Choose
+// the language yourself with [Locale].
 func Send[N any](ctx context.Context, n Notification[N], notifiables ...N) error {
+	return Sender{}.Send(ctx, n, notifiables...)
+}
+
+// Sender sends notifications in a language chosen with [Locale]. The zero
+// Sender sends as [Send] does.
+type Sender struct {
+	locale string
+}
+
+// Locale returns a [Sender] that writes every message in the language locale,
+// whichever language the recipients prefer. An empty locale leaves the choice
+// to the recipients:
+//
+//	err := delivery.Locale("es").Send(ctx, notifications.MemberInvited{Organisation: org}, invitee)
+//
+// A channel the suppression policy holds back keeps the language.
+func Locale(locale string) Sender {
+	return Sender{locale: locale}
+}
+
+// Send delivers n to each notifiable, as the package's [Send] does.
+func (s Sender) Send[N any](ctx context.Context, n Notification[N], notifiables ...N) error {
 	d := From(ctx)
 	for _, notifiable := range notifiables {
-		if err := d.sendOne(ctx, n.Type(), notifiable, func() Payload { return n.Payload(notifiable) }, func() (notification.Messages, error) {
-			return n.Messages(notifiable)
+		// The language covers what is written to the recipient. The gates, the
+		// suppression policy and the event's listeners keep the sender's.
+		localized := lang.WithLocale(ctx, cmp.Or(s.locale, preferredLocale(notifiable)))
+		if err := d.sendOne(ctx, n.Type(), notifiable, s.locale, func() Payload { return n.Payload(localized, notifiable) }, func() (notification.Messages, error) {
+			return n.Messages(localized, notifiable)
 		}, n); err != nil {
 			return fmt.Errorf("delivery: %T for %T: %w", n, notifiable, err)
 		}
@@ -36,7 +68,27 @@ func Send[N any](ctx context.Context, n Notification[N], notifiables ...N) error
 	return nil
 }
 
-func (d *Delivery) sendOne(ctx context.Context, t Type, notifiable any, payload func() Payload, build func() (notification.Messages, error), original any) error {
+// preferredLocale returns the language notifiable prefers, or "" when it does
+// not say. A model passed by value lacks the methods of its pointer, so it is
+// asked through one, as the notification package asks it.
+func preferredLocale(notifiable any) string {
+	if localized, ok := notifiable.(lang.Localized); ok {
+		return localized.PreferredLocale()
+	}
+	v := reflect.ValueOf(notifiable)
+	if !v.IsValid() || v.Kind() == reflect.Pointer {
+		return ""
+	}
+	p := reflect.New(v.Type())
+	p.Elem().Set(v)
+	if localized, ok := p.Interface().(lang.Localized); ok {
+		return localized.PreferredLocale()
+	}
+
+	return ""
+}
+
+func (d *Delivery) sendOne(ctx context.Context, t Type, notifiable any, locale string, payload func() Payload, build func() (notification.Messages, error), original any) error {
 	stored, err := d.loadPreferences(ctx, notifiable)
 	if err != nil {
 		return err
@@ -72,7 +124,7 @@ func (d *Delivery) sendOne(ctx context.Context, t Type, notifiable any, payload 
 	}
 	if now.Mail != nil || len(now.Channels) > 0 {
 		gated := Gated{Notification: original, Type: t, Channels: delivered, messages: now}
-		if err := notification.Send(ctx, gated, notifiable); err != nil {
+		if err := notification.Locale(locale).Send(ctx, gated, notifiable); err != nil {
 			return err
 		}
 	}
@@ -87,7 +139,7 @@ func (d *Delivery) sendOne(ctx context.Context, t Type, notifiable any, payload 
 			}
 			built = true
 		}
-		if err := d.hold(ctx, notifiable, t, deferral, messages, original); err != nil {
+		if err := d.hold(ctx, notifiable, t, locale, deferral, messages, original); err != nil {
 			return err
 		}
 	}
@@ -108,12 +160,13 @@ func (d *Delivery) toInbox(ctx context.Context, notifiable any, t Type, payload 
 // expires. The channel's part is captured now, while the notification is at
 // hand: a worker can rebuild the recipient from the database, but not the
 // notification.
-func (d *Delivery) hold(ctx context.Context, notifiable any, t Type, deferral Deferral, messages notification.Messages, original any) error {
+func (d *Delivery) hold(ctx context.Context, notifiable any, t Type, locale string, deferral Deferral, messages notification.Messages, original any) error {
 	part := deferral.Channel.part(messages)
 	if part.Mail == nil && len(part.Channels) == 0 {
 		return nil
 	}
-	h, err := deferral.Channel.defer_(ctx, notifiable, part)
+	localized := lang.WithLocale(ctx, cmp.Or(locale, preferredLocale(notifiable)))
+	h, err := deferral.Channel.defer_(localized, notifiable, part)
 	if err != nil || h.empty() {
 		return err
 	}
@@ -124,6 +177,7 @@ func (d *Delivery) hold(ctx context.Context, notifiable any, t Type, deferral De
 		Default: t.Definition.DefaultPreference(deferral.Channel),
 		Locked:  t.Definition.IsLocked(deferral.Channel),
 		Channel: deferral.Channel.key,
+		Locale:  locale,
 		Held:    h,
 	}
 	morphType, key := identify(notifiable)
@@ -137,7 +191,7 @@ func (d *Delivery) hold(ctx context.Context, notifiable any, t Type, deferral De
 	} else {
 		// Neither loadable nor addressable later: deliver now rather than
 		// lose the channel.
-		return notification.Send(ctx, Gated{Notification: original, Type: t, Channels: []string{deferral.Channel.key}, messages: part}, notifiable)
+		return notification.Locale(locale).Send(ctx, Gated{Notification: original, Type: t, Channels: []string{deferral.Channel.key}, messages: part}, notifiable)
 	}
 
 	_, err = queue.Delay(deferral.Delay).Dispatch(ctx, job)
@@ -169,6 +223,6 @@ type Gated struct {
 }
 
 // Messages returns the messages the gate chain let through.
-func (g Gated) Messages(any) (notification.Messages, error) {
+func (g Gated) Messages(context.Context, any) (notification.Messages, error) {
 	return g.messages, nil
 }

@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"context"
 	"slices"
 
 	"go.laravel.com/notification"
@@ -150,6 +151,7 @@ type Notification[N any] interface {
 	// Type returns the notification's type.
 	Type() Type
 	// Payload returns what the inbox stores and the frontend renders for
-	// notifiable.
-	Payload(notifiable N) Payload
+	// notifiable. It receives the same ctx as Messages, to build a URL or to
+	// read a service with.
+	Payload(ctx context.Context, notifiable N) Payload
 }
