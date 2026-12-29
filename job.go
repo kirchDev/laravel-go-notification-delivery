@@ -48,6 +48,8 @@ type DeliverDeferred struct {
 	// Locale is the language [Locale] chose for the send, or empty to follow
 	// the recipient's.
 	Locale string `json:"locale,omitempty"`
+	// Options are the queue options the job was dispatched with.
+	Options queue.Options `json:"options,omitzero"`
 	// Sealed is the channel's part of the notification, and the address of a
 	// recipient that can't be loaded back, encrypted.
 	Sealed string `json:"sealed,omitempty"`
@@ -99,6 +101,16 @@ func (DeliverDeferred) JobName() string {
 	return "notification-delivery:deliver-deferred"
 }
 
+// JobOptions returns the options the job was dispatched with, or the
+// framework's for a job queued by version 0.2 or older, which has none.
+func (j DeliverDeferred) JobOptions() queue.Options {
+	if j.Options.Tries == 0 {
+		return defaultOptions()
+	}
+
+	return j.Options
+}
+
 // Handle delivers the held-back channel unless the notification was read in
 // the meantime, or gates 1 to 3 turn it down now.
 func (j DeliverDeferred) Handle(ctx context.Context) error {
@@ -141,7 +153,31 @@ func (j DeliverDeferred) Handle(ctx context.Context) error {
 		return err
 	}
 
-	return notification.Locale(j.Locale).Send(ctx, Gated{Type: t, Channels: []string{channel.key}, Deferred: true, messages: messages}, notifiable)
+	err = notification.Locale(j.Locale).Send(ctx, Gated{Type: t, Channels: []string{channel.key}, Deferred: true, messages: messages}, notifiable)
+	if permanent(err) {
+		return queue.Fail(err)
+	}
+
+	return err
+}
+
+// permanent reports whether err is a refusal that a retry can't change, such
+// as a mail provider rejecting the address. The framework asks the same of the
+// mail and notifications it queues.
+func permanent(err error) bool {
+	switch err := err.(type) {
+	case interface{ Permanent() bool }:
+		return err.Permanent()
+	case interface{ Unwrap() error }:
+		return permanent(err.Unwrap())
+	case interface{ Unwrap() []error }:
+		// One that may still succeed is worth the retry.
+		errs := err.Unwrap()
+
+		return len(errs) > 0 && !slices.ContainsFunc(errs, func(err error) bool { return !permanent(err) })
+	}
+
+	return false
 }
 
 // wasRead reports whether notifiable read a notification of type t.
