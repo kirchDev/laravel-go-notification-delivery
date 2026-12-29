@@ -148,3 +148,34 @@ func TestAHeldBackMailKeepsItsLanguage(t *testing.T) {
 		})
 	}
 }
+
+// copied is a notification whose mail goes to more than its recipient.
+type copied struct{ TestNotification }
+
+func (copied) Messages(context.Context, *User) (notification.Messages, error) {
+	return notification.Messages{Mail: mail.Message{
+		Subject: "Copied",
+		Text:    "…",
+		To:      []mail.Address{{Email: "second@example.com"}},
+		CC:      []mail.Address{{Email: "cc@example.com"}},
+		BCC:     []mail.Address{{Email: "bcc@example.com"}},
+	}}, nil
+}
+
+func TestAHeldBackMailKeepsTheAddressesItsMailableAdded(t *testing.T) {
+	client, queue := heldBack(t)
+	user := newUser(t, client)
+	if err := delivery.Send(client.Context(), copied{notificationOf(Invited)}, user); err != nil {
+		t.Fatal(err)
+	}
+	job := pushedJob(t, queue)
+	sent := notificationtest.New(client)
+
+	client.Attempt(job).AssertSucceeded()
+
+	sent.AssertSentTo(user, func(s notificationtest.Sent[delivery.Gated]) bool {
+		return len(s.Mail.To) == 2 && s.Mail.To[0].Email == "second@example.com" && s.Mail.To[1].Email == user.Email &&
+			len(s.Mail.CC) == 1 && s.Mail.CC[0].Email == "cc@example.com" &&
+			len(s.Mail.BCC) == 1 && s.Mail.BCC[0].Email == "bcc@example.com"
+	})
+}
