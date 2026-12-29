@@ -5,7 +5,9 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"time"
 
+	"go.laravel.com/config"
 	"go.laravel.com/event"
 	"go.laravel.com/lang"
 	"go.laravel.com/notification"
@@ -30,14 +32,22 @@ import (
 // Each recipient with a PreferredLocale() string method, as [lang.Localized]
 // describes, is written to in that language, and the others in ctx's. Choose
 // the language yourself with [Locale].
+//
+// The job of a held-back channel is tried and retried like the mail and
+// notifications the framework queues. Give n a JobOptions() queue.Options
+// method to choose its queue, tries, backoff, timeout, retry window and
+// maximum of errors.
 func Send[N any](ctx context.Context, n Notification[N], notifiables ...N) error {
 	return Sender{}.Send(ctx, n, notifiables...)
 }
 
-// Sender sends notifications in a language chosen with [Locale]. The zero
-// Sender sends as [Send] does.
+// Sender sends notifications in a language chosen with [Locale], and queues
+// what the suppression policy holds back where [OnConnection] and [OnQueue]
+// say. The zero Sender sends as [Send] does.
 type Sender struct {
-	locale string
+	locale     string
+	connection string
+	queue      string
 }
 
 // Locale returns a [Sender] that writes every message in the language locale,
@@ -51,6 +61,35 @@ func Locale(locale string) Sender {
 	return Sender{locale: locale}
 }
 
+// OnConnection returns a [Sender] that puts the jobs of held-back channels on
+// the named queue connection. Everything else is sent as [Send] does.
+func OnConnection(name string) Sender {
+	return Sender{}.OnConnection(name)
+}
+
+// OnQueue returns a [Sender] that puts the jobs of held-back channels on the
+// named queue, whichever queue the notification's JobOptions names.
+// Everything else is sent as [Send] does.
+func OnQueue(name string) Sender {
+	return Sender{}.OnQueue(name)
+}
+
+// OnConnection returns a copy of s that puts the jobs of held-back channels on
+// the named queue connection.
+func (s Sender) OnConnection(name string) Sender {
+	s.connection = name
+
+	return s
+}
+
+// OnQueue returns a copy of s that puts the jobs of held-back channels on the
+// named queue.
+func (s Sender) OnQueue(name string) Sender {
+	s.queue = name
+
+	return s
+}
+
 // Send delivers n to each notifiable, as the package's [Send] does.
 func (s Sender) Send[N any](ctx context.Context, n Notification[N], notifiables ...N) error {
 	d := From(ctx)
@@ -58,7 +97,7 @@ func (s Sender) Send[N any](ctx context.Context, n Notification[N], notifiables 
 		// The language covers what is written to the recipient. The gates, the
 		// suppression policy and the event's listeners keep the sender's.
 		localized := lang.WithLocale(ctx, cmp.Or(s.locale, preferredLocale(notifiable)))
-		if err := d.sendOne(ctx, n.Type(), notifiable, s.locale, func() Payload { return n.Payload(localized, notifiable) }, func() (notification.Messages, error) {
+		if err := d.sendOne(ctx, n.Type(), notifiable, s, func() Payload { return n.Payload(localized, notifiable) }, func() (notification.Messages, error) {
 			return n.Messages(localized, notifiable)
 		}, n); err != nil {
 			return fmt.Errorf("delivery: %T for %T: %w", n, notifiable, err)
@@ -88,7 +127,7 @@ func preferredLocale(notifiable any) string {
 	return ""
 }
 
-func (d *Delivery) sendOne(ctx context.Context, t Type, notifiable any, locale string, payload func() Payload, build func() (notification.Messages, error), original any) error {
+func (d *Delivery) sendOne(ctx context.Context, t Type, notifiable any, s Sender, payload func() Payload, build func() (notification.Messages, error), original any) error {
 	stored, err := d.loadPreferences(ctx, notifiable)
 	if err != nil {
 		return err
@@ -124,7 +163,7 @@ func (d *Delivery) sendOne(ctx context.Context, t Type, notifiable any, locale s
 	}
 	if now.Mail != nil || len(now.Channels) > 0 {
 		gated := Gated{Notification: original, Type: t, Channels: delivered, messages: now}
-		if err := notification.Locale(locale).Send(ctx, gated, notifiable); err != nil {
+		if err := notification.Locale(s.locale).Send(ctx, gated, notifiable); err != nil {
 			return err
 		}
 	}
@@ -139,7 +178,7 @@ func (d *Delivery) sendOne(ctx context.Context, t Type, notifiable any, locale s
 			}
 			built = true
 		}
-		if err := d.hold(ctx, notifiable, t, locale, deferral, messages, original); err != nil {
+		if err := d.hold(ctx, notifiable, t, s, deferral, messages, original); err != nil {
 			return err
 		}
 	}
@@ -160,12 +199,12 @@ func (d *Delivery) toInbox(ctx context.Context, notifiable any, t Type, payload 
 // expires. The channel's part is captured now, while the notification is at
 // hand: a worker can rebuild the recipient from the database, but not the
 // notification.
-func (d *Delivery) hold(ctx context.Context, notifiable any, t Type, locale string, deferral Deferral, messages notification.Messages, original any) error {
+func (d *Delivery) hold(ctx context.Context, notifiable any, t Type, s Sender, deferral Deferral, messages notification.Messages, original any) error {
 	part := deferral.Channel.part(messages)
 	if part.Mail == nil && len(part.Channels) == 0 {
 		return nil
 	}
-	localized := lang.WithLocale(ctx, cmp.Or(locale, preferredLocale(notifiable)))
+	localized := lang.WithLocale(ctx, cmp.Or(s.locale, preferredLocale(notifiable)))
 	h, err := deferral.Channel.defer_(localized, notifiable, part)
 	if err != nil || h.empty() {
 		return err
@@ -177,9 +216,10 @@ func (d *Delivery) hold(ctx context.Context, notifiable any, t Type, locale stri
 		Default: t.Definition.DefaultPreference(deferral.Channel),
 		Locked:  t.Definition.IsLocked(deferral.Channel),
 		Channel: deferral.Channel.key,
-		Locale:  locale,
-		Held:    h,
+		Locale:  s.locale,
+		Options: heldOptions(ctx, original, h, deferral.Delay),
 	}
+	content := sealed{Held: h}
 	morphType, key := identify(notifiable)
 	if key != nil {
 		job.NotifiableType, job.NotifiableID = morphType, keyString(key)
@@ -187,16 +227,71 @@ func (d *Delivery) hold(ctx context.Context, notifiable any, t Type, locale stri
 		// A recipient without a key can't be loaded back, so the job keeps
 		// the address it is sent to. Nothing can be stored against such a
 		// recipient, so there is nothing for the job to re-check either.
-		job.MailTo = &address
+		content.MailTo = &address
 	} else {
 		// Neither loadable nor addressable later: deliver now rather than
 		// lose the channel.
-		return notification.Locale(locale).Send(ctx, Gated{Notification: original, Type: t, Channels: []string{deferral.Channel.key}, messages: part}, notifiable)
+		return notification.Locale(s.locale).Send(ctx, Gated{Notification: original, Type: t, Channels: []string{deferral.Channel.key}, messages: part}, notifiable)
 	}
 
-	_, err = queue.Delay(deferral.Delay).Dispatch(ctx, job)
+	if job.Sealed, err = content.seal(ctx); err != nil {
+		return err
+	}
+	pending := queue.Delay(deferral.Delay)
+	if s.connection != "" {
+		pending = pending.OnConnection(s.connection)
+	}
+	if s.queue != "" {
+		pending = pending.OnQueue(s.queue)
+	}
+	_, err = pending.Dispatch(ctx, job)
 
 	return err
+}
+
+// heldOptions returns the queue options of the job for one held-back channel:
+// those of the notification's own JobOptions method, if it has one, with the
+// tries and backoff the framework gives the mail and notifications it queues
+// where it sets none.
+//
+// It leaves out what makes a job unique or debounces it. Each recipient and
+// channel has a job of its own under one job name, so either would drop
+// deliveries.
+func heldOptions(ctx context.Context, original any, h held, delay time.Duration) queue.Options {
+	defaults := defaultOptions()
+	if h.Email != nil {
+		settings := config.From(ctx).Mail
+		defaults.Tries, defaults.Backoff = settings.Tries, settings.Backoff
+	}
+	configured, ok := original.(interface{ JobOptions() queue.Options })
+	if !ok {
+		return defaults
+	}
+
+	own := configured.JobOptions()
+	options := queue.Options{
+		Queue:     own.Queue,
+		Tries:     cmp.Or(own.Tries, defaults.Tries),
+		Backoff:   own.Backoff,
+		Timeout:   own.Timeout,
+		RetryFor:  own.RetryFor,
+		MaxErrors: own.MaxErrors,
+	}
+	if options.Backoff == nil {
+		options.Backoff = defaults.Backoff
+	}
+	if options.RetryFor > 0 {
+		// The queue counts from the dispatch, and the job waits first.
+		options.RetryFor += delay
+	}
+
+	return options
+}
+
+// defaultOptions are the tries and backoff of the framework's queued
+// notifications.
+func defaultOptions() queue.Options {
+	return queue.Options{Tries: 3, Backoff: []time.Duration{10 * time.Second, time.Minute}}
 }
 
 // Gated is the notification [Send] hands the notification package: the

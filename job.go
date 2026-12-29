@@ -2,15 +2,18 @@ package delivery
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"time"
 
+	"go.laravel.com/crypt"
 	"go.laravel.com/db"
 	"go.laravel.com/mail"
 	"go.laravel.com/model"
 	"go.laravel.com/notification"
+	"go.laravel.com/queue"
 )
 
 // DeliverDeferred delivers one channel the suppression policy held back when
@@ -25,12 +28,15 @@ import (
 // was held back, and loads the recipient back by its morph type and key. That
 // takes the recipient's model in laravel.Options.Morphs. It delivers only the
 // held-back channel, so the inbox never gets a second row.
+//
+// The channel's part and an address are encrypted with the application's key,
+// as the framework encrypts the mail and notifications it queues: a mail can
+// carry a sign-in code, and the queue and the failed jobs are read by more
+// people than the mail is for.
 type DeliverDeferred struct {
 	// NotifiableType and NotifiableID load the recipient back.
 	NotifiableType string `json:"notifiable_type,omitempty"`
 	NotifiableID   string `json:"notifiable_id,omitempty"`
-	// MailTo is the address of a recipient that can't be loaded back.
-	MailTo *mail.Address `json:"mail_to,omitempty"`
 	// Type, Group, Default and Locked describe the type as it was when the
 	// channel was held back, for a type the application no longer registers.
 	Type    string     `json:"type"`
@@ -42,8 +48,51 @@ type DeliverDeferred struct {
 	// Locale is the language [Locale] chose for the send, or empty to follow
 	// the recipient's.
 	Locale string `json:"locale,omitempty"`
-	// Held is the channel's part of the notification.
-	Held held `json:"held"`
+	// Options are the queue options the job was dispatched with.
+	Options queue.Options `json:"options,omitzero"`
+	// Sealed is the channel's part of the notification, and the address of a
+	// recipient that can't be loaded back, encrypted.
+	Sealed string `json:"sealed,omitempty"`
+	// MailTo and Held are what Sealed holds, in the clear. Only a job queued
+	// by version 0.2 or older has them.
+	MailTo *mail.Address `json:"mail_to,omitempty"`
+	Held   held          `json:"held,omitzero"`
+}
+
+// sealed is what [DeliverDeferred.Sealed] encrypts.
+type sealed struct {
+	MailTo *mail.Address `json:"mail_to,omitempty"`
+	Held   held          `json:"held"`
+}
+
+func (s sealed) seal(ctx context.Context) (string, error) {
+	encoded, err := json.Marshal(s)
+	if err != nil {
+		return "", err
+	}
+
+	return crypt.EncryptString(ctx, string(encoded))
+}
+
+// open decrypts what the job holds. A payload that can't be decrypted fails
+// the job for good; an unreadable key may be fixed before the next attempt.
+func (j DeliverDeferred) open(ctx context.Context) (sealed, error) {
+	if j.Sealed == "" {
+		return sealed{MailTo: j.MailTo, Held: j.Held}, nil
+	}
+	decrypted, err := crypt.DecryptString(ctx, j.Sealed)
+	if errors.Is(err, crypt.ErrInvalidPayload) || errors.Is(err, crypt.ErrInvalidMAC) || errors.Is(err, crypt.ErrDecrypt) {
+		return sealed{}, queue.Fail(err)
+	}
+	if err != nil {
+		return sealed{}, err
+	}
+	var s sealed
+	if err := json.Unmarshal([]byte(decrypted), &s); err != nil {
+		return sealed{}, queue.Fail(err)
+	}
+
+	return s, nil
 }
 
 // JobName keeps queued jobs decodable when the package's import path or the
@@ -52,11 +101,25 @@ func (DeliverDeferred) JobName() string {
 	return "notification-delivery:deliver-deferred"
 }
 
+// JobOptions returns the options the job was dispatched with, or the
+// framework's for a job queued by version 0.2 or older, which has none.
+func (j DeliverDeferred) JobOptions() queue.Options {
+	if j.Options.Tries == 0 {
+		return defaultOptions()
+	}
+
+	return j.Options
+}
+
 // Handle delivers the held-back channel unless the notification was read in
 // the meantime, or gates 1 to 3 turn it down now.
 func (j DeliverDeferred) Handle(ctx context.Context) error {
 	d := From(ctx)
 	t, channel, err := d.held(j)
+	if err != nil {
+		return err
+	}
+	content, err := j.open(ctx)
 	if err != nil {
 		return err
 	}
@@ -76,8 +139,8 @@ func (j DeliverDeferred) Handle(ctx context.Context) error {
 			return err
 		}
 		notifiable = found
-	case j.MailTo != nil:
-		notifiable = notification.Routes{"mail": *j.MailTo}
+	case content.MailTo != nil:
+		notifiable = notification.Routes{"mail": *content.MailTo}
 	default:
 		return nil
 	}
@@ -85,12 +148,36 @@ func (j DeliverDeferred) Handle(ctx context.Context) error {
 	if deliver, err := d.recheck(ctx, notifiable, t, channel); err != nil || !deliver {
 		return err
 	}
-	messages, err := channel.resume(j.Held)
+	messages, err := channel.resume(content.Held)
 	if err != nil {
 		return err
 	}
 
-	return notification.Locale(j.Locale).Send(ctx, Gated{Type: t, Channels: []string{channel.key}, Deferred: true, messages: messages}, notifiable)
+	err = notification.Locale(j.Locale).Send(ctx, Gated{Type: t, Channels: []string{channel.key}, Deferred: true, messages: messages}, notifiable)
+	if permanent(err) {
+		return queue.Fail(err)
+	}
+
+	return err
+}
+
+// permanent reports whether err is a refusal that a retry can't change, such
+// as a mail provider rejecting the address. The framework asks the same of the
+// mail and notifications it queues.
+func permanent(err error) bool {
+	switch err := err.(type) {
+	case interface{ Permanent() bool }:
+		return err.Permanent()
+	case interface{ Unwrap() error }:
+		return permanent(err.Unwrap())
+	case interface{ Unwrap() []error }:
+		// One that may still succeed is worth the retry.
+		errs := err.Unwrap()
+
+		return len(errs) > 0 && !slices.ContainsFunc(errs, func(err error) bool { return !permanent(err) })
+	}
+
+	return false
 }
 
 // wasRead reports whether notifiable read a notification of type t.

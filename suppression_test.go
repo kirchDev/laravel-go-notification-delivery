@@ -67,7 +67,7 @@ func TestADeferredChannelIsHeldBackAndAJobScheduled(t *testing.T) {
 		j := job.Job
 		return job.Delay == 120*time.Second && j.Channel == "mail" && j.Type == Invited.Key &&
 			j.NotifiableType == "user" && j.NotifiableID == formatID(user.ID) &&
-			j.Held.Email != nil && j.Held.Email.Subject == "notification.test.member.invited"
+			j.Sealed != ""
 	})
 }
 
@@ -179,7 +179,7 @@ func TestAHeldBackChannelForAnUnsavedRecipientGoesToItsAddress(t *testing.T) {
 	ghost := &User{Name: "Ghost", Email: "ghost@example.com"}
 	send(t, client, notificationOf(Invited), ghost)
 	job := pushedJob(t, queue)
-	if job.MailTo == nil || job.MailTo.Email != "ghost@example.com" || job.NotifiableID != "" {
+	if job.Sealed == "" || job.MailTo != nil || job.NotifiableID != "" {
 		t.Fatalf("held %+v", job)
 	}
 	sent := notificationtest.New(client)

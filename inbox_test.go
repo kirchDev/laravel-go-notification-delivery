@@ -3,6 +3,7 @@ package delivery_test
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -111,6 +112,39 @@ func TestARecipientMayNameItsOwnBroadcastChannel(t *testing.T) {
 type namedChannel struct{}
 
 func (namedChannel) ReceivesBroadcastNotificationsOn() string { return "App.Members.7" }
+
+func TestARecipientMayNameSeveralBroadcastChannels(t *testing.T) {
+	for name, names := range map[string]namedChannels{
+		"several": {"App.Members.7", "App.Teams.3"},
+		"none":    nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := delivery.ChannelNames(names); !slices.Equal(got, names) {
+				t.Errorf("got %q, want %q", got, names)
+			}
+			if got := delivery.ChannelName(names); got != strings.Join(names[:min(1, len(names))], "") {
+				t.Errorf("got %q, want the first of %q", got, names)
+			}
+			var want []broadcast.Channel
+			for _, channel := range names {
+				want = append(want, broadcast.Private(channel))
+			}
+			// A delivery and a read go out on the same channels.
+			for _, event := range []broadcast.Event{
+				delivery.NotificationBroadcasted{Notifiable: names},
+				delivery.NotificationRead{Notifiable: names},
+			} {
+				if got := event.BroadcastOn(); !slices.Equal(got, want) {
+					t.Errorf("%T goes out on %v, want %v", event, got, want)
+				}
+			}
+		})
+	}
+}
+
+type namedChannels []string
+
+func (n namedChannels) ReceivesBroadcastNotificationsOn() []string { return n }
 
 func TestNothingIsStoredForARecipientWithoutAKey(t *testing.T) {
 	client := newApp(t)
