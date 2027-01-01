@@ -24,11 +24,11 @@ permissions:
 jobs:
   check:
     name: CI
-    uses: kirchDev/workflows/.github/workflows/_ci-check.yml@0a717ed55ff19ce24c100bf33d61e99d1392c9ab # v0.28.0
+    uses: kirchDev/workflows/.github/workflows/_ci-check.yml@96160be15e53d7f5866de236a9b82db12abc6e9a # v0.31.1
 
   go:
     name: Go
-    uses: kirchDev/workflows/.github/workflows/_ci-go.yml@0a717ed55ff19ce24c100bf33d61e99d1392c9ab # v0.28.0
+    uses: kirchDev/workflows/.github/workflows/_ci-go.yml@96160be15e53d7f5866de236a9b82db12abc6e9a # v0.31.1
     with:
       # The body's acceptance suite drives a Terraform provider; a Laravel
       # package has none, and its whole suite runs in the test step.
